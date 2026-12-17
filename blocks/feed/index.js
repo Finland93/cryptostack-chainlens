@@ -19,12 +19,7 @@
 						el( SelectControl, {
 							label: __( 'Default tab', 'cryptostack-chainlens' ),
 							value: a.chain,
-							options: [
-								{ label: 'ETH', value: 'ethereum' },
-								{ label: 'BASE', value: 'base' },
-								{ label: 'BNB', value: 'bsc' },
-								{ label: 'SOL', value: 'solana' }
-							],
+							options: window.CSC_CHAINS || [],
 							onChange: function ( v ) { props.setAttributes( { chain: v } ); }
 						} ),
 						el( SelectControl, {
@@ -44,8 +39,7 @@
 					el( 'p', { style: { fontSize: '1rem', fontWeight: 700, margin: '0 0 0.2rem' } }, __( 'New Tokens Feed', 'cryptostack-chainlens' ) ),
 					el( 'p', { style: { fontSize: '0.8rem', margin: 0, color: '#aab1c6' } }, __( 'Newly listed tokens, updated live.', 'cryptostack-chainlens' ) ),
 					el( 'div', { style: tabs },
-						el( 'span', { style: tab }, 'ETH' ), el( 'span', { style: tab }, 'BASE' ),
-						el( 'span', { style: tab }, 'BNB' ), el( 'span', { style: tab }, 'SOL' )
+						( window.CSC_CHAINS || [] ).slice( 0, 5 ).map( function ( c ) { return el( 'span', { style: tab, key: c.value }, c.label ); } )
 					)
 				)
 			);

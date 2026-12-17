@@ -163,14 +163,15 @@ class CSC_Settings {
 
 			<h2><?php echo esc_html__( 'How to add the widgets', 'cryptostack-chainlens' ); ?></h2>
 			<p><strong><?php echo esc_html__( 'Scanner', 'cryptostack-chainlens' ); ?></strong> — <?php echo esc_html__( 'add the "ChainLens Token Scanner" block, or the shortcode:', 'cryptostack-chainlens' ); ?> <code>[chainlens]</code></p>
-			<p class="description"><code>[chainlens token="0x..."]</code> — <?php echo esc_html__( 'optional: a contract address to scan automatically on page load. The chain is auto-detected. Use one scanner per page.', 'cryptostack-chainlens' ); ?></p>
+			<p class="description"><code>[chainlens token="0x..."]</code> — <?php echo esc_html__( 'optional: a contract address to scan automatically on page load. The chain is auto-detected.', 'cryptostack-chainlens' ); ?></p>
 
 			<p style="margin-top:1rem"><strong><?php echo esc_html__( 'New Tokens feed', 'cryptostack-chainlens' ); ?></strong> — <?php echo esc_html__( 'add the "ChainLens New Tokens" block, or the shortcode:', 'cryptostack-chainlens' ); ?> <code>[chainlens_feed]</code></p>
-			<p class="description"><code>[chainlens_feed chain="base"]</code> — <?php echo esc_html__( 'optional: the starting tab (ethereum, base, bsc or solana). Placing the feed and the scanner on the same page lets visitors click a new token to scan it.', 'cryptostack-chainlens' ); ?></p>
+			<p class="description"><code>[chainlens_feed chain="base"]</code> — <?php echo esc_html__( 'optional: the starting tab (for example ethereum, base, bsc, robinhood or solana). Placing the feed and the scanner on the same page lets visitors click a new token to scan it.', 'cryptostack-chainlens' ); ?></p>
 
 			<hr />
+			<p><?php echo esc_html( sprintf( /* translators: %s: engine version. */ __( 'ChainLens engine %s', 'cryptostack-chainlens' ), CSC_ENGINE_VERSION ) ); ?></p>
 			<p class="description">
-				<?php echo esc_html__( 'How it works: the scanner runs the open-source ChainLens analysis engine directly in the visitor\'s browser, so the score matches the ChainLens website exactly. The browser queries public blockchain APIs (such as DexScreener, GoPlus, Honeypot.is, RugCheck and others). The New Tokens feed is fetched by your server from GeckoTerminal. The plugin collects and stores no personal visitor data.', 'cryptostack-chainlens' ); ?>
+				<?php echo esc_html__( 'How it works: the scanner runs the open-source ChainLens analysis engine directly in the visitor\'s browser, so the score matches the ChainLens website exactly. The browser queries public blockchain APIs (such as DexScreener, GoPlus, Honeypot.is, RugCheck and public RPC nodes). The New Tokens feed is fetched by your server from GeckoTerminal. The plugin collects and stores no personal visitor data.', 'cryptostack-chainlens' ); ?>
 			</p>
 		</div>
 		<?php

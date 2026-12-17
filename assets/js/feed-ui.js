@@ -13,13 +13,6 @@
 		return n;
 	}
 
-	var EXPLORER = {
-		ethereum: 'https://dexscreener.com/ethereum/',
-		bsc: 'https://dexscreener.com/bsc/',
-		base: 'https://dexscreener.com/base/',
-		solana: 'https://dexscreener.com/solana/'
-	};
-
 	function renderList( root, data ) {
 		var list = root.querySelector( '.csc-feed__list' );
 		list.innerHTML = '';
@@ -48,11 +41,10 @@
 
 			row.addEventListener( 'click', function () {
 				if ( typeof window.cscScan === 'function' ) {
-					window.cscScan( it.address );
+					window.cscScan( it.address, it.chain );
 					return;
 				}
-				var base = EXPLORER[ it.chain ] || EXPLORER.ethereum;
-				window.open( base + encodeURIComponent( it.address ), '_blank', 'noopener' );
+				window.open( 'https://dexscreener.com/' + encodeURIComponent( it.chain ) + '/' + encodeURIComponent( it.address ), '_blank', 'noopener' );
 			} );
 
 			list.appendChild( row );

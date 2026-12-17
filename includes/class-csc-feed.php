@@ -4,7 +4,7 @@
  *
  * Exposes a REST endpoint that returns recently created pools for a chain,
  * fetched SERVER-SIDE from the public GeckoTerminal API. Powers the
- * "new tokens" widget (ETH | BASE | BNB | SOL tabs). Cached + rate-limited.
+ * "new tokens" widget (one tab per chain). Cached + rate-limited.
  *
  * @package CryptoStack_ChainLens
  */
@@ -26,20 +26,9 @@ class CSC_Feed {
 	private static $instance = null;
 
 	const CACHE_TTL   = 90;
+	const STALE_TTL   = 3600;
 	const RATE_LIMIT  = 60;
 	const RATE_WINDOW = 60;
-
-	/**
-	 * Map our chain slugs to GeckoTerminal network ids.
-	 *
-	 * @var array
-	 */
-	private $gt = array(
-		'ethereum' => 'eth',
-		'bsc'      => 'bsc',
-		'base'     => 'base',
-		'solana'   => 'solana',
-	);
 
 	/**
 	 * Get instance.
@@ -92,7 +81,7 @@ class CSC_Feed {
 	 */
 	public function handle_feed( WP_REST_Request $request ) {
 		$chain = sanitize_key( (string) $request->get_param( 'chain' ) );
-		if ( ! isset( $this->gt[ $chain ] ) ) {
+		if ( ! array_key_exists( $chain, csc_chains() ) ) {
 			$chain = 'ethereum';
 		}
 
@@ -114,6 +103,12 @@ class CSC_Feed {
 
 		$items = $this->fetch_new_pools( $chain );
 		if ( null === $items ) {
+			// Source is down: show the last good list instead of an empty widget.
+			$stale = get_transient( $cache_key . '_stale' );
+			if ( is_array( $stale ) ) {
+				set_transient( $cache_key, $stale, self::CACHE_TTL );
+				return new WP_REST_Response( $stale, 200 );
+			}
 			return new WP_REST_Response(
 				array(
 					'ok'    => false,
@@ -129,6 +124,7 @@ class CSC_Feed {
 			'items' => $items,
 		);
 		set_transient( $cache_key, $payload, self::CACHE_TTL );
+		set_transient( $cache_key . '_stale', $payload, self::STALE_TTL );
 
 		return new WP_REST_Response( $payload, 200 );
 	}
@@ -140,7 +136,8 @@ class CSC_Feed {
 	 * @return array|null
 	 */
 	private function fetch_new_pools( $chain ) {
-		$network = $this->gt[ $chain ];
+		$chains  = csc_chains();
+		$network = $chains[ $chain ]['gecko'];
 		$url     = 'https://api.geckoterminal.com/api/v2/networks/' . rawurlencode( $network ) . '/new_pools?page=1';
 
 		$json = $this->get_json( $url );

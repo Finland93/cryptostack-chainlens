@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       CryptoStack ChainLens
  * Plugin URI:        https://github.com/Finland93/cryptostack-chainlens
- * Description:        A lightweight crypto token safety scanner for your site. Visitors paste a token address and get an instant on-chain risk report (honeypot, taxes, mint authority, liquidity lock, holder concentration and more). Shortcode and block. No API keys.
- * Version:           0.1.0
+ * Description:       Crypto token safety scanner for your site. Simulates real sells, traces the wallet behind a launch and shows proven rug pulls. Nine chains, blocks and shortcodes, no API keys.
+ * Version:           1.0.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Finland93
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'CSC_VERSION', '0.1.0' );
+define( 'CSC_VERSION', '1.0.0' );
 define( 'CSC_FILE', __FILE__ );
 define( 'CSC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CSC_URL', plugin_dir_url( __FILE__ ) );
@@ -29,6 +29,7 @@ define( 'CSC_BASENAME', plugin_basename( __FILE__ ) );
 // Option key holding per-site settings.
 define( 'CSC_OPTION_KEY', 'csc_settings' );
 
+require_once CSC_DIR . 'includes/engine-data.php';
 require_once CSC_DIR . 'includes/config.php';
 require_once CSC_DIR . 'includes/class-csc-feed.php';
 require_once CSC_DIR . 'includes/class-csc-settings.php';

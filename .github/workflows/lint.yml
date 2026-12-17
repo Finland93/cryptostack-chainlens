@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   php-lint:
     name: PHP syntax check
@@ -16,4 +19,20 @@ jobs:
         with:
           php-version: '7.4'
       - name: Lint all PHP files
-        run: find . -path ./node_modules -prune -o -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+        run: find . -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+
+  engine:
+    name: Engine matches ChainLens
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: plugin
+      - uses: actions/checkout@v4
+        with:
+          repository: Finland93/ChainLens
+          path: chainlens
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node chainlens/tools/sync-wordpress.js --check "$GITHUB_WORKSPACE/plugin"

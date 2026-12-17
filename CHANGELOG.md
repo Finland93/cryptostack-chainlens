@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-17
+- New ChainLens engine 5.0.0, the same readable source files as the ChainLens website.
+- Sells are simulated with real holders on every supported EVM chain.
+- Finds the wallet behind launchpad tokens and shows proven rug pulls from the ChainLens creator registry.
+- Added Robinhood Chain, Arbitrum, Polygon, Optimism and Avalanche.
+- Missing data lowers coverage instead of counting as safe.
+- Public CORS proxies and discontinued data sources are no longer used.
+- Several scanners can be placed on one page. The feed shows its last good list when its source is down.
+
 ## [0.1.0] - 2026-07-01
 ### Added
 - Token Safety Scanner powered by the open-source ChainLens engine (run headless in the

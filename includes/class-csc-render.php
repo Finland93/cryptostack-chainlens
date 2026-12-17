@@ -2,9 +2,8 @@
 /**
  * Frontend rendering: shortcodes, blocks, and asset loading.
  *
- * The scanner runs the bundled ChainLens analysis engine headless (client-side) so
- * its score matches the upstream tool, and paints the result in this plugin's own UI.
- * The new-tokens feed is a separate widget backed by a server-side REST endpoint.
+ * The scanner imports the bundled ChainLens engine in the visitor's browser and renders its result in this
+ * plugin's own UI. The new-tokens feed is a separate widget backed by a server-side REST endpoint.
  * Nothing from the ChainLens website is embedded and there is no iframe.
  *
  * @package CryptoStack_ChainLens
@@ -61,25 +60,25 @@ class CSC_Render {
 	public function register_assets() {
 		wp_register_style( 'csc-chainlens', CSC_URL . 'assets/css/scanner.css', array(), CSC_VERSION );
 
-		// Engine (author's open-source ChainLens code).
-		wp_register_script( 'csc-chains', CSC_URL . 'engine/chains.js', array(), CSC_VERSION, true );
-		wp_register_script( 'csc-api', CSC_URL . 'engine/api.js', array(), CSC_VERSION, true );
-		wp_register_script( 'csc-analysis', CSC_URL . 'engine/analysis.js', array(), CSC_VERSION, true );
-		wp_register_script( 'csc-scanner-ui', CSC_URL . 'assets/js/scanner-ui.js', array( 'csc-chains', 'csc-api', 'csc-analysis' ), CSC_VERSION, true );
-		wp_register_script( 'csc-app', CSC_URL . 'engine/app.js', array( 'csc-scanner-ui' ), CSC_VERSION, true );
+		// The engine is a set of readable ES modules. A site-relative path keeps the import same-origin, also when
+		// assets are served from a CDN or the page is opened with another host name (www / non-www).
+		wp_register_script( 'csc-scanner-ui', CSC_URL . 'assets/js/scanner-ui.js', array(), CSC_VERSION, true );
 
 		wp_localize_script(
 			'csc-scanner-ui',
 			'CSC_SCAN',
 			array(
-				'i18n' => array(
+				'engine' => wp_make_link_relative( CSC_URL . 'engine/' . CSC_ENGINE_VERSION . '/scan.js' ),
+				'i18n'   => array(
 					'scanning'     => __( 'Scanning…', 'cryptostack-chainlens' ),
 					'enterAddr'    => __( 'Please paste a token contract address.', 'cryptostack-chainlens' ),
 					'failed'       => __( 'Could not complete the scan. Check the address and try again.', 'cryptostack-chainlens' ),
-					'onePerPage'   => __( 'Only one scanner can run per page. Use a single scanner block here.', 'cryptostack-chainlens' ),
-					'score'        => __( 'Trust score', 'cryptostack-chainlens' ),
-					'checksPassed' => __( 'checks passed', 'cryptostack-chainlens' ),
-					'redFlags'     => __( 'Red flags', 'cryptostack-chainlens' ),
+					'score'        => __( 'Safety score', 'cryptostack-chainlens' ),
+					/* translators: %d: percentage of checks that could be completed. */
+					'coverage'     => __( '%d%% of checks answered', 'cryptostack-chainlens' ),
+					'creator'      => __( 'Creator wallet', 'cryptostack-chainlens' ),
+					'proof'        => __( 'View transaction', 'cryptostack-chainlens' ),
+					'noFindings'   => __( 'No known risk pattern was found. That is not a guarantee.', 'cryptostack-chainlens' ),
 					'breakdown'    => __( 'Score breakdown', 'cryptostack-chainlens' ),
 					'market'       => __( 'Market', 'cryptostack-chainlens' ),
 					'findings'     => __( 'Findings', 'cryptostack-chainlens' ),
@@ -143,7 +142,7 @@ class CSC_Render {
 		$theme = $this->resolve_theme( $args['theme'] );
 
 		wp_enqueue_style( 'csc-chainlens' );
-		wp_enqueue_script( 'csc-app' ); // Pulls chains/api/analysis/scanner-ui via dependencies.
+		wp_enqueue_script( 'csc-scanner-ui' );
 
 		ob_start();
 		?>
@@ -206,12 +205,7 @@ class CSC_Render {
 		wp_enqueue_style( 'csc-chainlens' );
 		wp_enqueue_script( 'csc-feed-ui' );
 
-		$tabs = array(
-			'ethereum' => 'ETH',
-			'base'     => 'BASE',
-			'bsc'      => 'BNB',
-			'solana'   => 'SOL',
-		);
+		$tabs = wp_list_pluck( csc_chains(), 'short' );
 
 		ob_start();
 		?>
@@ -271,6 +265,14 @@ class CSC_Render {
 			CSC_VERSION,
 			true
 		);
+		$choices = array();
+		foreach ( csc_chains() as $slug => $chain ) {
+			$choices[] = array(
+				'label' => $chain['label'],
+				'value' => $slug,
+			);
+		}
+		wp_localize_script( 'csc-feed-block', 'CSC_CHAINS', $choices );
 		if ( function_exists( 'wp_set_script_translations' ) ) {
 			wp_set_script_translations( 'csc-block', 'cryptostack-chainlens' );
 			wp_set_script_translations( 'csc-feed-block', 'cryptostack-chainlens' );

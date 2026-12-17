@@ -12,16 +12,16 @@ The scanner is powered by the open-source [ChainLens](https://github.com/Finland
 
 ## Features
 
-- **Token Safety Scanner** — 0–100 trust score, verdict, per-category score breakdown (contract security, liquidity, holders, trade patterns, bots, price, social, deployer), red flags, market data and links. Chain auto-detected.
-- **New Tokens Feed** — live newly-listed tokens with **ETH | BASE | BNB | SOL** tabs. On a page with the scanner, clicking a token scans it.
+- **Token Safety Scanner** — 0–100 trust score, verdict, per-category score breakdown (selling, contract powers, creator, liquidity, holders, market, presence), red flags, market data and links. Chain auto-detected.
+- **New Tokens Feed** — live newly-listed tokens with one tab per chain. On a page with the scanner, clicking a token scans it.
 - **Dark / Light / Auto** themes, selectable globally in settings or per block.
 - **Full-width**, self-contained, responsive, accessible, no external fonts or CDNs.
 - Shortcodes and blocks for both widgets.
-- Supported chains: **Ethereum, BNB Chain, Base, Solana**.
+- Supported chains: **Solana, Ethereum, BNB Chain, Base, Robinhood Chain, Arbitrum, Polygon, Optimism, Avalanche**.
 
 ## How it works
 
-- **Scanner (client-side).** The bundled ChainLens engine runs in the visitor's browser, queries public blockchain APIs directly, and computes the score. The plugin captures that result and renders it in its own interface. Same engine → identical score.
+- **Scanner (client-side).** The bundled ChainLens engine runs in the visitor's browser, queries public blockchain APIs directly, and computes the score. The plugin draws that result in its own interface. Same engine → identical score.
 - **Feed (server-side).** Your site fetches newly created pools from GeckoTerminal via a cached, rate-limited REST endpoint.
 
 ## Installation
@@ -50,14 +50,15 @@ The scanner is powered by the open-source [ChainLens](https://github.com/Finland
 
 Or add the **ChainLens Token Scanner** and **ChainLens New Tokens** blocks in the editor. Attributes: `token` (scanner, optional preloaded address), `chain` (feed default tab: `ethereum` / `base` / `bsc` / `solana`), `theme` (`dark` / `light` / `auto`, or blank to use the site setting).
 
-Settings live under **Settings → CryptoStack ChainLens** (theme + default feed tab). Use one scanner per page.
+Settings live under **Settings → CryptoStack ChainLens** (theme + default feed tab).
 
 ## External services
 
-To build reports, the scanner's browser-side engine contacts public APIs (DexScreener, GeckoTerminal, GoPlus, Honeypot.is, RugCheck, Jupiter, CoinGecko, Birdeye, De.Fi, Solscan) — some via the public CORS proxies corsproxy.io and allorigins.win. The feed contacts GeckoTerminal from your server. Only the token address being scanned is sent; no personal visitor data is collected or stored. Full details and links are in [`readme.txt`](readme.txt).
+To build reports, the scanner's browser-side engine contacts free public APIs (DexScreener, GeckoTerminal, GoPlus, Honeypot.is, RugCheck, CoinGecko, Sourcify, Blockscout) and public RPC nodes, and downloads the ChainLens creator registry from GitHub. The feed contacts GeckoTerminal from your server. Only the token address being scanned is sent; no personal visitor data is collected or stored. Full details and links are in [`readme.txt`](readme.txt).
 
 ## Development & release
 
+- **Do not edit `engine/` or `includes/engine-data.php`.** They are generated from the [ChainLens](https://github.com/Finland93/ChainLens) repository with `npm run sync:wp`. CI checks that they match the matching ChainLens version.
 - PHP is syntax-checked on push/PR (`.github/workflows/lint.yml`).
 - Publishing a GitHub **release** deploys to WordPress.org via `.github/workflows/deploy.yml` (10up action). Add repository secrets `SVN_USERNAME` and `SVN_PASSWORD`, and put store assets (icon, banner, screenshots) in `.wordpress-org/`.
 - `.distignore` controls what ships to WordPress.org (dev files are excluded).
