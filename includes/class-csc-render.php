@@ -82,6 +82,13 @@ class CSC_Render {
 					'breakdown'    => __( 'Score breakdown', 'cryptostack-chainlens' ),
 					'market'       => __( 'Market', 'cryptostack-chainlens' ),
 					'findings'     => __( 'Findings', 'cryptostack-chainlens' ),
+					'patterns'     => __( 'Scam patterns', 'cryptostack-chainlens' ),
+					'noPatterns'   => __( 'None of the known scam patterns was detected.', 'cryptostack-chainlens' ),
+					'bots'         => __( 'Bot activity', 'cryptostack-chainlens' ),
+					/* translators: %d: estimated percentage of automated trades. */
+					'botShare'     => __( 'Automated trades: about %d%%', 'cryptostack-chainlens' ),
+					'noBots'       => __( 'No unusual bot activity found.', 'cryptostack-chainlens' ),
+					'botsUnknown'  => __( 'Trade data is unavailable right now.', 'cryptostack-chainlens' ),
 					'price'        => __( 'Price', 'cryptostack-chainlens' ),
 					'liquidity'    => __( 'Liquidity', 'cryptostack-chainlens' ),
 					'mcap'         => __( 'Market cap', 'cryptostack-chainlens' ),

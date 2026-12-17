@@ -7,6 +7,8 @@
  */
 import { isDead } from './chains.js';
 import { same } from './sources.js';
+import { analyzeBots } from './bots.js';
+import { scamPatterns } from './patterns.js';
 
 export const CATEGORIES = {
   trading: { label: 'Can you sell?', max: 25 },
@@ -14,6 +16,7 @@ export const CATEGORIES = {
   creator: { label: 'Creator history', max: 18 },
   liquidity: { label: 'Liquidity', max: 15 },
   holders: { label: 'Holders', max: 12 },
+  bots: { label: 'Bots & fake volume', max: 10 },
   market: { label: 'Market behaviour', max: 7 },
   social: { label: 'Public presence', max: 3 },
 };
@@ -76,13 +79,19 @@ export function analyze(f) {
   else if (bad.length) add('trading', 'sell', 'fail', 'Sources disagree about selling', `${bad.join(' + ')} reports a sell restriction, ${ok.join(' + ')} does not.`, { hit: 0.5, weight: 3, source: bad.join(', '), cap: 45 });
   else add('trading', 'sell', 'pass', 'Selling works', `Shown by ${ok.join(' + ')}${sim ? ` (${sim.tested} real holder${sim.tested > 1 ? 's' : ''} simulated)` : ''}.`, { weight: 3, source: ok.join(', ') });
 
+  if (g?.cannotSellAll) add('trading', 'sellAll', 'critical', 'You can not sell everything', 'The contract only lets you sell part of your balance.', { hit: 0.7, cap: established ? undefined : 20, source: 'GoPlus', kind: 'honeypot' });
+  if (g?.cannotBuy) add('trading', 'buy', 'warn', 'Buying is restricted', 'The contract can refuse purchases.', { hit: 0.15, source: 'GoPlus' });
+  if (hp?.testedHolders >= 5 && hp.failedHolders / hp.testedHolders > 0.2 && !bad.length) add('trading', 'holderFails', 'warn', `${hp.failedHolders} of ${hp.testedHolders} holders failed a sell test`, 'Honeypot.is could not sell from some wallets.', { hit: 0.25, source: 'Honeypot.is' });
+  for (const x of (hp?.flags || []).filter((x) => !/honeypot|fail_rate|source|proxy/i.test(x.flag)).slice(0, 4)) add('trading', `hp_${x.flag}`, /critical|high/i.test(x.severity) ? 'fail' : 'warn', x.flag.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()), x.description, { hit: established ? 0 : /critical|high/i.test(x.severity) ? 0.25 : 0.1, source: 'Honeypot.is' });
+  if (g?.cooldown) add('trading', 'cooldown', 'warn', 'Trading cooldown', 'The contract limits how often you can trade.', { hit: 0.1, source: 'GoPlus' });
+  if (g?.antiWhale || c?.functions?.limits) add('trading', 'limits', 'info', 'Transaction or wallet limit', g?.antiWhaleModifiable ? 'A size limit exists and the owner can change it.' : 'The contract contains a size limit. Large sells may be refused.', {});
   if (sim && sim.failed && sim.failed < sim.tested) add('trading', 'selective', 'fail', 'Some wallets can not sell', `${sim.failed} of ${sim.tested} simulated holders were blocked. Wallets may be blacklisted individually.`, { hit: 0.5, source: 'ChainLens simulation', cap: 34, kind: 'honeypot' });
   else if (sim && sim.routerBlocked === sim.tested) add('trading', 'selective', 'warn', 'Approved transfers are restricted', 'Plain transfers to the pool work, but transfers made through an approval (as a DEX router does) failed.', { hit: 0.3, source: 'ChainLens simulation' });
 
   const worst = (a) => { const v = a.filter((x) => x !== null && x !== undefined); return v.length ? Math.max(...v) : null; };
   const buyTax = evm ? worst([hp?.simulated ? hp.buyTax : null, g?.buyTax, sim?.buyTax]) : worst([sol?.transferFee, rug?.transferFee]);
   const sellTax = evm ? worst([hp?.simulated ? hp.sellTax : null, g?.sellTax, sim?.sellTax]) : buyTax;
-  for (const [id, label, v] of evm ? [['sellTax', 'Sell tax', sellTax], ['buyTax', 'Buy tax', buyTax]] : [['sellTax', 'Transfer fee', sellTax]]) {
+  for (const [id, label, v] of evm ? [['sellTax', 'Sell tax', sellTax], ['buyTax', 'Buy tax', buyTax], ...(worst([hp?.simulated ? hp.transferTax : null, g?.transferTax]) > 0 ? [['transferTax', 'Wallet transfer tax', worst([hp?.simulated ? hp.transferTax : null, g?.transferTax])]] : [])] : [['sellTax', 'Transfer fee', sellTax]]) {
     if (v === null) add('trading', id, 'unknown', label, 'Could not be measured.', {});
     else if (v >= 50) add('trading', id, 'critical', `${label} ${p1(v)}`, 'Most of your money is lost on this trade.', { hit: 1, cap: 10, kind: 'honeypot' });
     else if (v >= 25) add('trading', id, 'critical', `${label} ${p1(v)}`, 'Extreme tax.', { hit: 0.7, cap: 25 });
@@ -123,6 +132,11 @@ export function analyze(f) {
     if (g?.selfdestruct) add('contract', 'selfdestruct', 'fail', 'Self-destruct', 'The contract contains a self-destruct function.', { hit: established ? 0 : 0.3 });
     const proxy = c?.proxy === 'upgradeable' ? true : c?.exists ? false : g?.proxy ?? null;
     tri('contract', 'proxy', proxy, 'The code can be replaced later, so today\'s checks may not hold tomorrow.', 'The code can not be replaced.', 'Upgradeable code', { hit: established ? 0.05 : 0.3, status: 'warn', cap: established ? undefined : 64 });
+    if (g?.externalCall) add('contract', 'external', 'warn', 'Calls other contracts', 'Transfers depend on outside code, which can change the outcome.', { hit: established ? 0 : 0.1, source: 'GoPlus' });
+    const rp = f.rugpull;
+    if (rp?.approvalAbuse) add('contract', 'approval', 'critical', 'Approval abuse', 'The contract can spend tokens without a proper approval.', { hit: 0.7, cap: established ? undefined : 20, source: 'GoPlus' });
+    if (rp?.privilegeWithdraw) add('contract', 'withdraw', 'fail', 'Owner can withdraw funds', 'A privileged function can move assets out of the contract.', { hit: established ? 0.05 : 0.3, source: 'GoPlus' });
+    if (rp?.withdrawMissing) add('contract', 'trapped', 'warn', 'Funds may be trapped', 'Assets can be sent to the contract but not withdrawn.', { hit: established ? 0 : 0.1, source: 'GoPlus' });
     if (f.badFingerprint) add('contract', 'clone', 'critical', 'Copy of a known scam contract', `Identical logic was used by ${f.badFingerprint.count || 'other'} flagged token(s).`, { hit: 1, cap: 8, source: 'ChainLens registry' });
   } else {
     const mint = rug && rug.mintAuthority !== undefined ? !!rug.mintAuthority : f.mint ? !!f.mint.mintAuthority : sol?.mintable ?? null;
@@ -134,6 +148,10 @@ export function analyze(f) {
     tri('contract', 'balance', sol?.balanceMutable, 'An authority can move or destroy tokens in your wallet.', 'Not possible.', 'Can change balances', { hit: established ? 0.1 : 0.9, status: st, cap: established ? undefined : 12 });
     tri('contract', 'hook', sol?.transferHook, 'Extra code runs on every transfer and can block it.', 'No transfer hook.', 'Transfer hook', { hit: 0.3, status: 'warn', cap: established ? undefined : 60 });
   }
+  const covered = /mint|freeze|mutable|metadata|honeypot|transferable|holder|ownership|correlation|liquidity|lp |creator|copycat|rugged|unlocked|concentrat/i;
+  for (const r of (rug?.risks || []).filter((r) => r.level !== 'good' && r.level !== 'info' && !covered.test(r.name)).slice(0, 5)) add('contract', `rc_${r.name}`, r.level === 'danger' && !established ? 'fail' : 'warn', r.name, r.detail || '', { hit: established ? 0 : r.level === 'danger' ? 0.25 : 0.1, source: 'RugCheck' });
+  if (g?.trusted || sol?.trusted || rug?.verified) add('contract', 'trusted', 'info', 'On a verified token list', `Listed by ${g?.trusted || sol?.trusted ? 'GoPlus' : 'Jupiter'}.`, {});
+  if (g?.note) add('contract', 'note', 'info', 'Note from GoPlus', String(g.note).slice(0, 300), {});
   if (g?.airdropScam) add('contract', 'airdrop', 'critical', 'Airdrop scam', 'GoPlus lists this token as an airdrop scam.', { hit: 1, cap: 5, source: 'GoPlus' });
   if (g?.fakeToken) add('contract', 'fake', 'critical', 'Counterfeit token', 'GoPlus identifies this as a copy of a well-known token.', { hit: 1, cap: 5, source: 'GoPlus' });
 
@@ -191,6 +209,8 @@ export function analyze(f) {
   } else if (established) add('liquidity', 'lock', 'info', `${p1(lp.protectedPct)} of liquidity is locked`, 'Normal for established tokens with many liquidity providers.', {});
   else if (lp.protectedPct >= 50) add('liquidity', 'lock', 'warn', `Only ${p1(lp.protectedPct)} of liquidity is locked`, 'The rest can be withdrawn at any time.', { hit: 0.3, weight: 2, cap: 64 });
   else add('liquidity', 'lock', 'critical', `${p1(100 - lp.protectedPct)} of liquidity can be withdrawn`, lp.creatorPct > 50 ? `The creator holds ${p1(lp.creatorPct)} of it.` : 'It is neither burned nor locked.', { hit: 0.65, weight: 2, cap: lp.creatorPct > 50 ? 30 : 45, source: lp.source });
+  if (m.poolCount > 1 && liq > 0) add('liquidity', 'pools', 'info', `${m.poolCount} pools`, `${p1(((m.liquidity || 0) / liq) * 100)} of liquidity is in the main pool.`, {});
+  if (liq && m.mcap && liq > m.mcap * 1.2 && !established) add('liquidity', 'odd', 'warn', 'Liquidity exceeds market cap', 'Unusual. The supply or pool figures may be manipulated.', { hit: 0.15 });
   if (liq && m.fdv) { const r = (liq / m.fdv) * 100; if (r < 0.5 && !established) add('liquidity', 'ratio', 'fail', 'Paper valuation', `Liquidity is only ${r.toFixed(2)}% of the stated value.`, { hit: 0.2 }); else add('liquidity', 'ratio', 'pass', 'Liquidity vs valuation', `${p1(r)} of the stated value.`, {}); }
 
   /* ---------------------------------------------------------------- holders */
@@ -211,6 +231,9 @@ export function analyze(f) {
     if (t10 > 70 && !established) add('holders', 'top10', 'critical', `Top 10 hold ${p1(t10)}`, 'Nearly all supply is in a few wallets.', { hit: 0.5, weight: 2, cap: 40 });
     else if (t10 > 40) add('holders', 'top10', 'warn', `Top 10 hold ${p1(t10)}`, 'Concentrated supply.', { hit: 0.2, weight: 2 });
     else add('holders', 'top10', 'pass', `Top 10 hold ${p1(t10)}`, 'Reasonable distribution.', { weight: 2 });
+    const part = (type) => { const l = all.filter((h) => h.type === type); return [l.length, l.reduce((s, h) => s + h.pct, 0)]; };
+    if (burned > 1) add('holders', 'burned', 'info', `${p1(burned)} of supply is burned`, burned > 50 ? 'Shares above are measured against the supply that can still move.' : '', {});
+    for (const [type, label] of [['exchange', 'exchange wallets'], ['contract', 'contracts'], ['locked', 'lockers']]) { const [n, p] = part(type); if (n) add('holders', `in_${type}`, 'info', `${p1(p)} in ${n} ${label}`, type === 'contract' ? 'Counted as holders, because their purpose is unknown.' : 'Not counted in the concentration.', {}); }
     const groups = {}; for (const h of real) if (h.type === 'wallet' && h.pct >= 0.3) (groups[h.pct.toFixed(2)] ||= []).push(h);
     const twin = Object.values(groups).filter((x) => x.length >= 3).flat();
     if (twin.length) add('holders', 'twins', 'warn', `${twin.length} wallets hold identical amounts`, 'Often one person using several wallets.', { hit: 0.25 });
@@ -235,40 +258,42 @@ export function analyze(f) {
   if ((tx24.buys || 0) > 40 && (tx24.sells || 0) === 0) add('market', 'nosells', 'critical', 'Nobody has sold', `${tx24.buys} buys and no sells in 24 h: typical for a honeypot.`, { hit: 1, cap: 15, kind: 'honeypot' });
   else if ((tx24.buys || 0) > 40 && tx24.buys / Math.max(1, tx24.sells) > 15) add('market', 'nosells', 'fail', 'Almost nobody sells', `${tx24.buys} buys, ${tx24.sells} sells in 24 h.`, { hit: 0.5, cap: 45 });
   else if ((tx24.buys || 0) >= 15 && (tx24.sells || 0) === 0) add('market', 'nosells', 'fail', 'Nobody has sold yet', `${tx24.buys} buys and no sells in 24 h.`, { hit: 0.5, cap: 34 });
-  const bot = tradePatterns(trades, m);
-  if (!bot) add('market', 'wash', 'unknown', 'Trade patterns', 'Individual trades unavailable.', { weight: 2 });
-  else if (bot.signals.length >= 2) add('market', 'wash', 'fail', 'Artificial volume', bot.signals.join(' '), { hit: 0.6, weight: 2, cap: established ? undefined : 60, kind: 'wash' });
-  else if (bot.signals.length) add('market', 'wash', established ? 'info' : 'warn', 'Possible bot trading', bot.signals[0], { hit: 0.2, weight: 2 });
-  else add('market', 'wash', 'pass', 'Trade patterns', `${bot.count} trades by ${bot.wallets} wallets look organic.`, { weight: 2 });
+  if (h24 > 500 && h1 < -30 && h1 > -70) add('market', 'pump', 'fail', 'Aggressive pump and dump', `+${h24.toFixed(0)}% in 24 h, ${h1.toFixed(0)}% in the last hour.`, { hit: 0.4, cap: 49 });
+  if (h24 < -30 && h6 < -15 && h1 < 0) add('market', 'decline', 'warn', 'Continuous decline', `${h24.toFixed(0)}% in 24 h, ${h6.toFixed(0)}% in 6 h, ${h1.toFixed(0)}% in 1 h.`, { hit: 0.2 });
+  const m5 = Number(ch.m5) || 0;
+  if (Math.abs(m5) > 20) add('market', 'volatility', 'warn', `${m5 > 0 ? '+' : ''}${m5.toFixed(0)}% in five minutes`, 'Extreme short-term movement.', { hit: 0.15 });
+  if (f.altPrice?.price && m.price) {
+    const off = Math.abs(f.altPrice.price / m.price - 1) * 100;
+    if (off > 15) add('market', 'price', 'warn', `Prices differ by ${off.toFixed(0)}%`, `DexScreener and ${f.altPrice.source} disagree. The price is moving fast or is being manipulated.`, { hit: 0.2, source: f.altPrice.source });
+    else add('market', 'price', 'pass', 'Price confirmed', `${f.altPrice.source} shows the same price.`, { source: f.altPrice.source });
+  }
+  const unlocked = f.lp && f.lp.protectedPct !== null && f.lp.protectedPct < 50;
+  if (!established && liq > 0 && ((liq < 5000 && h24 < -30 && h6 < -15) || (unlocked && liq < 10_000 && h24 < -50))) add('liquidity', 'drain', 'fail', 'Possible slow liquidity drain', `${usd(liq)} left while the price keeps falling.`, { hit: 0.35, cap: 40 });
+  else add('liquidity', 'drain', liq === null ? 'unknown' : 'pass', 'Gradual drain', liq === null ? 'Pool value unavailable.' : 'No sign of the pool being emptied slowly.', { weight: 0.5 });
+  const vol24 = Number(f.volume24 ?? m.volume.h24) || 0;
+  if (!established && liq > 0 && liq < 20_000 && vol24 > liq * 2) add('liquidity', 'thin', 'warn', 'Easy target for sandwich bots', `${usd(liq)} pool with ${usd(vol24)} daily volume. Orders move the price a lot.`, { hit: 0.08 });
+
+  /* ------------------------------------------------------------------- bots */
+  const bot = analyzeBots({ trades, txns: f.poolStats?.txns || m.txns, volume24: vol24, liquidity: liq, estimated: f.tradesEstimated });
+  for (const c of bot.checks) {
+    // Market makers and arbitrage bots are normal on large tokens.
+    const soft = established && c.hit > 0;
+    add('bots', c.id, soft ? 'info' : c.status, c.title, soft ? `${c.detail} Common on large tokens, where market makers are active.` : c.detail, { hit: soft ? 0 : c.hit, weight: ['wash', 'ratio'].includes(c.id) ? 2 : 1, ...(c.strong ? { kind: 'wash' } : {}) });
+  }
+  if (!established && bot.strong >= 2) caps.push({ cap: bot.strong >= 4 ? 45 : 60, id: 'bots', title: 'Artificial volume' });
 
   /* ----------------------------------------------------------------- social */
   const info = m.info || {}; const links = (info.websites?.length || 0) + (info.socials?.length || 0);
   if (!links && gecko === null) add('social', 'presence', 'unknown', 'Public presence', 'The listing database did not answer.', {});
   else if (links || gecko?.listed) add('social', 'presence', 'pass', 'Public presence', [gecko?.listed ? `Listed on CoinGecko${gecko.rank ? ` (#${gecko.rank})` : ''}` : null, links ? `${links} link(s)` : null].filter(Boolean).join(', ') + '. Links are easy to fake, so this weighs little.', {});
   else add('social', 'presence', 'warn', 'No public presence', 'No website or social links found.', { hit: 0.7 });
+  if (m.info) { const has = [['logo', info.imageUrl], ['website', info.websites?.length], ['X', info.socials?.some((s) => /twitter|x$/i.test(s.type || s.platform || ''))], ['Telegram', info.socials?.some((s) => /telegram/i.test(s.type || s.platform || ''))], ['Discord', info.socials?.some((s) => /discord/i.test(s.type || s.platform || ''))]]; add('social', 'links', 'info', 'Project links', `Found: ${has.filter((x) => x[1]).map((x) => x[0]).join(', ') || 'none'}. Missing: ${has.filter((x) => !x[1]).map((x) => x[0]).join(', ') || 'none'}.`, {}); }
   if (age !== null && age < DAY) add('social', 'age', 'warn', `Only ${age < 3_600_000 ? `${Math.max(1, Math.round(age / 60_000))} minutes` : `${Math.round(age / 3_600_000)} hours`} old`, 'Most rug pulls happen in the first days.', { hit: 0.5, cap: 70 });
   const older = (f.copycats || []).filter((x) => x.liquidity > Math.max(20_000, (liq || 0) * 3) && x.createdAt && m.createdAt && x.createdAt < m.createdAt);
   if (older.length && !established && !gecko?.listed) add('social', 'copycat', 'fail', 'Looks like a copy', `An older token with the same name has ${usd(older[0].liquidity)} in liquidity. Check that you have the right one.`, { hit: 0.6, cap: 45, kind: 'copycat' });
 
   const stats = { age, liq, holderCount, top1, top10, burned, inPools, buyTax, sellTax, established, heldByCreator: held, holders: all, bot };
-  return { checks, stats, ...score(checks, caps, established) };
-}
-
-/** Wallet-level trade analysis. Uses real trader addresses when the source provides them. */
-export function tradePatterns(trades, m) {
-  if (!trades || trades.length < 10) return null;
-  const signals = []; const by = new Map();
-  for (const t of trades) { if (!t.wallet) continue; const w = by.get(t.wallet) || { buy: 0, sell: 0, n: 0 }; w[t.kind === 'sell' ? 'sell' : 'buy'] += t.usd; w.n++; by.set(t.wallet, w); }
-  const total = trades.reduce((s, t) => s + t.usd, 0) || 1;
-  const roundTrip = [...by.values()].filter((w) => w.n >= 4 && Math.min(w.buy, w.sell) / Math.max(w.buy, w.sell, 1) > 0.8).reduce((s, w) => s + w.buy + w.sell, 0) / total;
-  if (roundTrip > 0.4) signals.push(`${(roundTrip * 100).toFixed(0)}% of volume comes from wallets buying and selling the same amounts.`);
-  if (by.size && trades.length >= 50 && trades.length / by.size > 8) signals.push(`${trades.length} trades come from only ${by.size} wallets.`);
-  const sizes = {}; for (const t of trades) if (t.usd >= 1) { const k = t.usd.toFixed(2); sizes[k] = (sizes[k] || 0) + 1; }
-  const [size, n] = Object.entries(sizes).sort((a, b) => b[1] - a[1])[0] || ['', 0];
-  if (n >= 8 && n / trades.length > 0.08) signals.push(`${n} trades are exactly $${size}.`);
-  const vol = Number(m.volume.h24) || 0;
-  if (m.totalLiquidity > 0 && vol / m.totalLiquidity > 20) signals.push(`Daily volume is ${(vol / m.totalLiquidity).toFixed(0)}x the liquidity.`);
-  return { signals, count: trades.length, wallets: by.size || null, roundTrip, buys: trades.filter((t) => t.kind === 'buy').length, sells: trades.filter((t) => t.kind === 'sell').length };
+  return { checks, stats, patterns: scamPatterns(checks), ...score(checks, caps, established) };
 }
 
 export function score(checks, caps, established = false) {

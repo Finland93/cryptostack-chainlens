@@ -56,6 +56,25 @@ async function fallbackHolders(rpc, net, chain, token, tip) {
   return logs?.length ? { ranked: false, list: [...new Set(logs.slice(-200).map((l) => '0x' + (l.topics[2] || '').slice(-40)))].slice(-12).map((address) => ({ address })) } : null;
 }
 
+/** Fallback for trade data: token transfers in and out of the pool, read from the chain. Times are estimated from block numbers. */
+export async function chainTrades(rpc, token, sink, tip, price) {
+  if (!sink || !tip || !price) return null;
+  const pad = '0x' + word(sink); const dec = await rpc.call(token, '0x313ce567'); const decimals = dec && dec !== '0x' ? Number(BigInt(dec)) : null;
+  if (decimals === null || decimals > 36) return null;
+  const read = async (span) => { const [b, s] = await Promise.all([rpc.logs({ address: token, topics: [T.transfer, pad] }, tip - span, tip, 800), rpc.logs({ address: token, topics: [T.transfer, null, pad] }, tip - span, tip, 800)]); return b && s ? [...b.map((l) => [l, 'buy']), ...s.map((l) => [l, 'sell'])] : null; };
+  let logs = await read(2000); if (logs && logs.length < 60) logs = (await read(9000)) || logs;
+  if (!logs?.length) return null;
+  const old = await rpc.get('eth_getBlockByNumber', ['0x' + (tip - 2000).toString(16), false], { accept: Boolean }); const now = Date.now();
+  if (!old) return null;
+  const perBlock = (now - parseInt(old.timestamp, 16) * 1000) / 2000;
+  const list = logs.filter(([l]) => l.data && l.data !== '0x').map(([l, kind]) => { const block = parseInt(l.blockNumber, 16); return { t: Math.round(now - (tip - block) * perBlock), kind, usd: (Number(BigInt(l.data)) / 10 ** decimals) * price, wallet: '0x' + l.topics[kind === 'buy' ? 2 : 1].slice(-40), tx: l.transactionHash, block, i: parseInt(l.logIndex, 16) }; })
+    .sort((a, b) => a.block - b.block || a.i - b.i).slice(-150);
+  // Tokens often pass through a router. The trader is the wallet that signed the transaction; without it the wallet stays unknown.
+  const hashes = [...new Set(list.map((t) => t.tx))]; const txs = await rpc.batch(hashes.map((x) => ['eth_getTransactionByHash', [x]]));
+  const signer = new Map(hashes.map((x, i) => [x, txs?.[i]?.from?.toLowerCase() || null]));
+  return list.map((t) => ({ ...t, wallet: signer.get(t.tx) }));
+}
+
 /** Distinct wallets that received tokens from the pool, newest first. */
 async function recentBuyers(rpc, token, sink, tip, createdAt) {
   const span = createdAt && Date.now() - createdAt < 2 * 864e5 ? 40_000 : 9_000;
@@ -90,7 +109,7 @@ export async function scan(input, opt = {}) {
 
   step('Asking security sources');
   const registryP = S.flagRegistry(net, opt.registryUrls);
-  const [goplus, honeypot, source, contract, rug, sol, gecko, trades, stats, same] = await Promise.all([
+  const [goplus, honeypot, source, contract, rug, sol, gecko, gtTrades, poolStats, same, rugpull, jupiter] = await Promise.all([
     evm ? S.goplusEvm(net, chain, token) : null,
     evm ? S.honeypotIs(net, chain, token) : null,
     evm ? S.sourcify(net, chain, token) : null,
@@ -99,8 +118,10 @@ export async function scan(input, opt = {}) {
     evm ? null : S.goplusSolana(net, token),
     opt.light ? null : S.coingecko(net, chain, token),
     opt.light ? null : S.gtTrades(net, chain, main.address),
-    null,
+    opt.light ? null : S.gtPoolStats(net, chain, key, main.address),
     opt.light || !main.base.symbol ? null : S.dexSearch(net, main.base.symbol),
+    evm ? S.goplusRugpull(net, chain, token) : null,
+    evm || opt.light ? null : S.jupiterPrice(net, token),
   ]);
   const mint = !evm && (!rug || rug.mintAuthority === undefined) ? await S.solanaMint(net, rpc, token) : null;
 
@@ -121,6 +142,7 @@ export async function scan(input, opt = {}) {
   const insiders = [launcher?.address, launcher?.factory, goplus?.creator, goplus?.owner, contract?.owner, token, ...sinks];
   // Wallets that bought from the pool are the only honest test group: scam tokens are often airdropped to famous wallets that the contract then lets through.
   const sink0 = (main.address.length === 42 ? main.address : goplus?.poolManagers[0] || chain.v4?.[0] || '').toLowerCase();
+  const trades = gtTrades?.length || !evm || opt.light ? gtTrades : await chainTrades(rpc, token, sink0, tip, main.price);
   const buyers = evm && tip && sink0 ? await recentBuyers(rpc, token, sink0, tip, main.createdAt) : [];
   const plain = candidates.filter((h) => /^0x/.test(h.address) && h.contract !== true && !h.locked && !isDead(h.address) && !insiders.some((x) => S.same(x, h.address))).map((h) => h.address.toLowerCase());
   const isInsider = (a) => isDead(a) || insiders.some((x) => S.same(x, a));
@@ -149,13 +171,17 @@ export async function scan(input, opt = {}) {
   const copycats = (same || []).filter((p) => !S.same(p.base?.address, token) && (p.liquidity || 0) > 1000 && (p.base?.symbol || '').toLowerCase() === (main.base.symbol || '').toLowerCase()).filter((p, i, a) => a.findIndex((x) => S.same(x.base.address, p.base.address)) === i).sort((a, b) => b.liquidity - a.liquidity).slice(0, 10);
   const market = { ...main, createdAt: Number.isFinite(firstPool) ? firstPool : null, totalLiquidity: pools.some((p) => p.liquidity !== null) ? pools.reduce((s, p) => s + (p.liquidity || 0), 0) : null, poolCount: pools.length, info: main.info || pools.find((p) => p.info)?.info || null };
   const badFingerprint = contract?.fingerprint ? registry?.fingerprints?.[contract.fingerprint] || null : null;
-  const facts = { family: chain.family, now: Date.now(), market, goplus, honeypot, sim, source, contract, rug, sol, mint, creator, launcher, position, removals, snipers, trades, gecko, lp, holders, pools: sinks, copycats, badFingerprint };
+  const altPrice = jupiter ? { source: 'Jupiter', price: jupiter } : poolStats?.price && main.source !== 'GeckoTerminal' ? { source: 'GeckoTerminal', price: poolStats.price } : null;
+  const volume24 = pools.reduce((s, p) => s + (Number(p.volume.h24) || 0), 0);
+  const facts = { tradesEstimated: !!trades && trades !== gtTrades, poolStats, altPrice, rugpull, volume24, family: chain.family, now: Date.now(), market, goplus, honeypot, sim, source, contract, rug, sol, mint, creator, launcher, position, removals, snipers, trades, gecko, lp, holders, pools: sinks, copycats, badFingerprint };
   const result = analyze(facts);
   if (evm) net.note('RPC', rpc.answered.size > 0, 0, rpc.answered.size ? [...rpc.answered].join(', ') : 'no endpoint answered');
   return {
     engine: ENGINE_VERSION, scannedAt: t0, ms: Date.now() - t0, address: evm ? address : token, chain: key, chainName: chain.name,
-    token: { name: main.base.name, symbol: main.base.symbol, image: market.info?.imageUrl || null, price: main.price, mcap: main.mcap, fdv: main.fdv, volume24: pools.reduce((s, p) => s + (Number(p.volume.h24) || 0), 0), change: main.change, txns: main.txns, createdAt: market.createdAt, websites: market.info?.websites || [], socials: market.info?.socials || [] },
-    ...result, pools, launcher, creator, lp, contract, sim, snipers, removals, copycats, trades: trades ? trades.slice(-60).reverse() : null, registryAt: registry?.generatedAt || null, sources: net.log,
+    token: { name: main.base.name, symbol: main.base.symbol, image: market.info?.imageUrl || null, price: main.price, mcap: main.mcap, fdv: main.fdv, volume24, volume: { ...main.volume, ...poolStats?.volume }, change: { ...main.change, ...poolStats?.change }, txns: main.txns, createdAt: market.createdAt, websites: market.info?.websites || [], socials: market.info?.socials || [] },
+    supply: { total: goplus?.supply ?? (rug?.supply && rug.decimals !== null ? rug.supply / 10 ** rug.decimals : mint?.supply && mint.decimals !== null ? mint.supply / 10 ** mint.decimals : null), burnedPct: result.stats.burned },
+    lpHolders: (goplus?.lpHolders || []).slice(0, 10), markets: rug?.markets || null,
+    ...result, pools, launcher, creator, lp, contract, sim, snipers, removals, copycats, trades: trades ? trades.slice(-60).reverse() : null, tradeSource: !trades ? null : trades === gtTrades ? 'GeckoTerminal' : 'the blockchain', registryAt: registry?.generatedAt || null, sources: net.log,
   };
 }
 export { CHAINS, ENGINE_VERSION };

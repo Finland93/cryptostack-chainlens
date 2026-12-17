@@ -4,7 +4,7 @@ Tags: crypto, token scanner, honeypot, blockchain, defi
 Requires at least: 6.4
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,7 +24,7 @@ There is no signup, no API key configuration, and no wallet connection.
 = What the scanner reports =
 
 * A **0-100 trust score** with the engine's verdict (Low / Moderate / Elevated / High / Extreme risk).
-* A **per-area breakdown**: selling, contract powers, creator history, liquidity, holders, market behaviour and public presence.
+* A **per-area breakdown**: selling, contract powers, creator history, liquidity, holders, bots and fake volume, market behaviour and public presence.
 * **Data coverage**: how many checks could be completed. Missing data never counts as safe.
 * **Findings with evidence**, such as blocked sells, withdrawable liquidity and earlier rug pulls by the same creator, with a link to the proving transaction where one exists.
 * **Market data**: price, liquidity, market cap / FDV, 24h volume, holder count and pair age.
@@ -46,6 +46,7 @@ This plugin relies on third-party services to build its reports. No API keys are
 * GeckoTerminal - https://api.geckoterminal.com - pools and recent trades. https://www.geckoterminal.com/
 * GoPlus Security - https://api.gopluslabs.io - contract, token and wallet security data. https://gopluslabs.io/
 * Honeypot.is - https://api.honeypot.is - sell simulation (Ethereum, BNB Chain, Base). https://honeypot.is/
+* Jupiter - https://lite-api.jup.ag - Solana price comparison. https://jup.ag/
 * RugCheck - https://api.rugcheck.xyz - Solana token risk. https://rugcheck.xyz/
 * CoinGecko - https://api.coingecko.com - listing check. https://www.coingecko.com/en/api
 * Sourcify - https://sourcify.dev - public source code and deployer lookup. https://sourcify.dev/
@@ -110,6 +111,11 @@ Solana, Ethereum, BNB Chain, Base, Robinhood Chain, Arbitrum, Polygon, Optimism 
 4. The block settings panel in the editor.
 
 == Changelog ==
+
+= 1.1.0 =
+* ChainLens engine 5.1.0 with full bot analysis: wash trading, trades per wallet, timers, identical sizes and sandwich attacks.
+* New report sections for bot activity and ten scam patterns.
+* More contract, liquidity and market checks, and trade data from the blockchain when GeckoTerminal is down.
 
 = 1.0.0 =
 * New ChainLens engine 5.0.0, the same readable source files as the ChainLens website.

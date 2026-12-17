@@ -66,6 +66,20 @@ function render( root, r, explorer ) {
 	if ( ! r.reasons.length ) { list.append( row( { status: 'pass', title: t( 'noFindings', 'No known risk pattern was found. That is not a guarantee.' ) } ) ); }
 	section( t( 'findings', 'Findings' ), list );
 
+	const found = r.patterns.filter( ( p ) => p.status === 'detected' || p.status === 'signs' );
+	const patterns = el( 'div', 'csc-scan__checks' );
+	found.forEach( ( p ) => patterns.append( row( { status: p.status === 'detected' ? 'fail' : 'warn', title: p.name, detail: p.evidence.slice( 0, 3 ).join( '. ' ) + '.' } ) ) );
+	if ( ! found.length ) { patterns.append( row( { status: 'pass', title: t( 'noPatterns', 'None of the known scam patterns was detected.' ) } ) ); }
+	section( t( 'patterns', 'Scam patterns' ), patterns );
+
+	const bot = r.stats.bot;
+	const bots = el( 'div', 'csc-scan__checks' );
+	const botRows = r.checks.filter( ( c ) => c.cat === 'bots' && c.status !== 'unknown' );
+	if ( bot.share !== null ) { bots.append( row( { status: 'info', title: t( 'botShare', 'Automated trades: about %d%%' ).replace( '%d', Math.round( bot.share * 100 ) ).replace( '%%', '%' ) } ) ); }
+	botRows.filter( ( c ) => c.status !== 'pass' && c.id !== 'share' ).forEach( ( c ) => bots.append( row( c ) ) );
+	if ( ! bots.childElementCount ) { bots.append( row( botRows.length ? { status: 'pass', title: t( 'noBots', 'No unusual bot activity found.' ) } : { status: 'unknown', title: t( 'botsUnknown', 'Trade data is unavailable right now.' ) } ) ); }
+	section( t( 'bots', 'Bot activity' ), bots );
+
 	const bars = el( 'div', 'csc-scan__bars' );
 	r.breakdown.forEach( ( b ) => {
 		const p = b.pct === null ? 0 : b.pct;

@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CSC_ENGINE_VERSION', '5.0.0' );
+define( 'CSC_ENGINE_VERSION', '5.1.0' );
 
 /**
  * Chains supported by the bundled engine.

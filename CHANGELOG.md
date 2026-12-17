@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-17
+- ChainLens engine 5.1.0 with full bot analysis: wash trading, trades per wallet, timers, identical sizes and sandwich attacks.
+- New report sections for bot activity and ten scam patterns.
+- More contract, liquidity and market checks, and trade data from the blockchain when GeckoTerminal is down.
+
 ## [1.0.0] - 2026-12-17
 - New ChainLens engine 5.0.0, the same readable source files as the ChainLens website.
 - Sells are simulated with real holders on every supported EVM chain.

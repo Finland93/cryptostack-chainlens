@@ -93,11 +93,20 @@ export async function goplusEvm(net, chain, address) {
     changeBalance: flag(t.owner_change_balance), pausable: flag(t.transfer_pausable), blacklist: flag(t.is_blacklisted), cooldown: flag(t.trading_cooldown),
     selfdestruct: flag(t.selfdestruct), externalCall: flag(t.external_call), personalTax: flag(t.personal_slippage_modifiable), taxModifiable: flag(t.slippage_modifiable),
     honeypot: flag(t.is_honeypot), cannotBuy: flag(t.cannot_buy), cannotSellAll: flag(t.cannot_sell_all), buyTax: pct(t.buy_tax), sellTax: pct(t.sell_tax),
-    trusted: flag(t.trust_list), airdropScam: flag(t.is_airdrop_scam), fakeToken: flag(t.fake_token?.value), sameCreatorHoneypot: flag(t.honeypot_with_same_creator),
+    trusted: flag(t.trust_list), airdropScam: flag(t.is_airdrop_scam), fakeToken: flag(t.fake_token?.value), antiWhale: flag(t.is_anti_whale), antiWhaleModifiable: flag(t.anti_whale_modifiable), transferTax: pct(t.transfer_tax), sameCreatorHoneypot: flag(t.honeypot_with_same_creator),
     owner: t.owner_address ?? null, creator: t.creator_address || null, creatorPct: num(t.creator_percent) === null ? null : num(t.creator_percent) * 100,
     holderCount: num(t.holder_count), holders: (t.holders || []).map(holder), lpHolders: (t.lp_holders || []).map(holder), supply: num(t.total_supply),
     poolManagers: [...new Set((t.dex || []).map((d) => d.pool_manager).filter(Boolean))], cex: t.is_in_cex?.cex_list || [], note: t.note || t.other_potential_risks || '',
   };
+}
+
+/** Second GoPlus service: withdrawal and approval tricks. It answers -1 when it could not tell. */
+export async function goplusRugpull(net, chain, address) {
+  if (!chain.goplus) return null;
+  const t = (await net.json('GoPlus rug-pull', `${GP}/rugpull_detecting/${chain.goplus}?contract_addresses=${address}`, { retries: 0 }))?.result;
+  if (!t) return null;
+  const f = (v) => (String(v) === '-1' ? null : flag(v));
+  return { approvalAbuse: f(t.approval_abuse), withdrawMissing: f(t.withdraw_missing), privilegeWithdraw: f(t.privilege_withdraw) };
 }
 
 export async function goplusSolana(net, address) {
@@ -124,7 +133,7 @@ export async function honeypotIs(net, chain, address) {
   if (!chain.honeypot) return null;
   const r = await net.json('Honeypot.is', `https://api.honeypot.is/v2/IsHoneypot?address=${address}&chainID=${chain.honeypot}`);
   if (!r?.honeypotResult) return null;
-  return { honeypot: !!r.honeypotResult.isHoneypot, reason: r.honeypotResult.honeypotReason || '', simulated: !!r.simulationSuccess, buyTax: num(r.simulationResult?.buyTax), sellTax: num(r.simulationResult?.sellTax), openSource: r.contractCode?.openSource ?? null, proxy: r.contractCode?.hasProxyCalls ?? null, failedHolders: num(r.holderAnalysis?.failed), testedHolders: num(r.holderAnalysis?.holders) };
+  return { honeypot: !!r.honeypotResult.isHoneypot, reason: r.honeypotResult.honeypotReason || '', simulated: !!r.simulationSuccess, buyTax: num(r.simulationResult?.buyTax), sellTax: num(r.simulationResult?.sellTax), transferTax: num(r.simulationResult?.transferTax), flags: (r.summary?.flags || []).map((x) => ({ flag: String(x.flag || ''), description: String(x.description || ''), severity: String(x.severity || '') })), openSource: r.contractCode?.openSource ?? null, proxy: r.contractCode?.hasProxyCalls ?? null, failedHolders: num(r.holderAnalysis?.failed), testedHolders: num(r.holderAnalysis?.holders) };
 }
 
 /** Sourcify: open, decentralised source verification. Also knows the deployer for many contracts. */
