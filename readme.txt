@@ -4,7 +4,7 @@ Tags: crypto, token scanner, honeypot, blockchain, defi
 Requires at least: 6.4
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,13 +24,13 @@ There is no signup, no API key configuration, and no wallet connection.
 = What the scanner reports =
 
 * A **0-100 trust score** with the engine's verdict (Low / Moderate / Elevated / High / Extreme risk).
-* A **per-area breakdown**: selling, contract powers, creator history, liquidity, holders, bots and fake volume, market behaviour and public presence.
+* A **per-area breakdown**: bot activity, trade patterns, selling, contract powers, creator history, holders, liquidity, market behaviour and public presence.
 * **Data coverage**: how many checks could be completed. Missing data never counts as safe.
 * **Findings with evidence**, such as blocked sells, withdrawable liquidity and earlier rug pulls by the same creator, with a link to the proving transaction where one exists.
 * **Market data**: price, liquidity, market cap / FDV, 24h volume, holder count and pair age.
 * Links to the token on DexScreener and the relevant block explorer.
 
-Supported chains: **Solana, Ethereum, BNB Chain, Base, Robinhood Chain, Arbitrum, Polygon, Optimism and Avalanche**.
+Supported chains: **Solana, Ethereum, BNB Chain, Base, Robinhood Chain, Arbitrum, Polygon, Optimism and Avalanche**, and Monad, Berachain, Sonic, Linea, Scroll, Blast, Mantle, zkSync Era, Cronos, Gnosis, Unichain, World Chain, Abstract, HyperEVM, Plasma, Ink, Soneium, PulseChain and opBNB.
 
 = Part of CryptoStack =
 
@@ -46,12 +46,14 @@ This plugin relies on third-party services to build its reports. No API keys are
 * GeckoTerminal - https://api.geckoterminal.com - pools and recent trades. https://www.geckoterminal.com/
 * GoPlus Security - https://api.gopluslabs.io - contract, token and wallet security data. https://gopluslabs.io/
 * Honeypot.is - https://api.honeypot.is - sell simulation (Ethereum, BNB Chain, Base). https://honeypot.is/
-* Jupiter - https://lite-api.jup.ag - Solana price comparison. https://jup.ag/
+* Jupiter - https://lite-api.jup.ag - Solana price comparison, holder count and organic volume. https://jup.ag/
 * RugCheck - https://api.rugcheck.xyz - Solana token risk. https://rugcheck.xyz/
 * CoinGecko - https://api.coingecko.com - listing check. https://www.coingecko.com/en/api
 * Sourcify - https://sourcify.dev - public source code and deployer lookup. https://sourcify.dev/
 * Blockscout - https://eth.blockscout.com and https://explorer.optimism.io - open block explorer data. https://www.blockscout.com/
-* Public blockchain RPC nodes (publicnode.com, 1rpc.io, mevblocker.io, blastapi.io, bnbchain.org, drpc.org, base.org, chain.robinhood.com, arbitrum.io, optimism.io, avax.network, solana.com) - read-only blockchain queries and sell simulation. Only the nodes of the scanned chain are used.
+* Public blockchain RPC nodes (publicnode.com, 1rpc.io, mevblocker.io, blastapi.io, bnbchain.org, drpc.org, base.org, chain.robinhood.com, arbitrum.io, optimism.io, avax.network, solana.com, and the public nodes of the additional chains listed in engine/<version>/chains.js) - read-only blockchain queries and sell simulation. Only the nodes of the scanned chain are used.
+* AllOrigins - https://api.allorigins.win - a proxy used only when GeckoTerminal refuses a direct request. https://allorigins.win/
+* De.Fi - https://public-api.de.fi (EVM), Solscan - https://public-api.solscan.io and Birdeye - https://public-api.birdeye.so (both Solana) - additional security and holder data when these services accept keyless requests. https://de.fi/ https://solscan.io/ https://birdeye.so/
 * ChainLens creator registry - https://raw.githubusercontent.com/Finland93/ChainLens/data/flags.json, with https://cdn.jsdelivr.net as a fallback - a public list of creator wallets with proven rug pulls. The list is downloaded as a whole, so the scanned token is not sent. https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement and https://www.jsdelivr.com/terms/privacy-policy
 
 If one source is down, the scanner uses another one and lowers the shown data coverage.
@@ -101,7 +103,7 @@ No. The plugin adds no tracking and stores no analysis data beyond a short-lived
 
 = Which blockchains are supported? =
 
-Solana, Ethereum, BNB Chain, Base, Robinhood Chain, Arbitrum, Polygon, Optimism and Avalanche.
+Solana, Ethereum, BNB Chain, Base, Robinhood Chain, Arbitrum, Polygon, Optimism and Avalanche. The scanner also covers Monad, Berachain, Sonic, Linea, Scroll, Blast, Mantle, zkSync Era, Cronos, Gnosis, Unichain, World Chain, Abstract, HyperEVM, Plasma, Ink, Soneium, PulseChain and opBNB, and runs a reduced set of checks on other chains that DexScreener lists.
 
 == Screenshots ==
 
@@ -111,6 +113,12 @@ Solana, Ethereum, BNB Chain, Base, Robinhood Chain, Arbitrum, Polygon, Optimism 
 4. The block settings panel in the editor.
 
 == Changelog ==
+
+= 1.2.0 =
+* ChainLens engine 5.2.0: every check of ChainLens 4 is restored, with bot activity and trade patterns as 30 of 100 points for all tokens.
+* 19 more chains, and a reduced scan for any other chain on DexScreener.
+* New checks for liquidity lockers, holder groups, deceptive burns and organic volume.
+* The report starts with a summary in plain words.
 
 = 1.1.0 =
 * ChainLens engine 5.1.0 with full bot analysis: wash trading, trades per wallet, timers, identical sizes and sandwich attacks.

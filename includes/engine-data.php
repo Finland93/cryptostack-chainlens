@@ -9,10 +9,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CSC_ENGINE_VERSION', '5.1.0' );
+define( 'CSC_ENGINE_VERSION', '5.2.0' );
 
 /**
- * Chains supported by the bundled engine.
+ * Chains with a tab in the New Tokens feed. The scanner itself covers more, see engine/<version>/chains.js.
  *
  * @return array<string,array<string,string>>
  */

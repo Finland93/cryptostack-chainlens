@@ -12,12 +12,12 @@ The scanner is powered by the open-source [ChainLens](https://github.com/Finland
 
 ## Features
 
-- **Token Safety Scanner** — 0–100 trust score, verdict, per-category score breakdown (selling, contract powers, creator, liquidity, holders, market, presence), red flags, market data and links. Chain auto-detected.
+- **Token Safety Scanner** — 0–100 trust score, verdict, per-category score breakdown (bot activity, trade patterns, selling, contract powers, creator, holders, liquidity, market, presence), red flags, market data and links. Chain auto-detected.
 - **New Tokens Feed** — live newly-listed tokens with one tab per chain. On a page with the scanner, clicking a token scans it.
 - **Dark / Light / Auto** themes, selectable globally in settings or per block.
 - **Full-width**, self-contained, responsive, accessible, no external fonts or CDNs.
 - Shortcodes and blocks for both widgets.
-- Supported chains: **Solana, Ethereum, BNB Chain, Base, Robinhood Chain, Arbitrum, Polygon, Optimism, Avalanche**.
+- Supported chains: **Solana, Ethereum, BNB Chain, Base, Robinhood Chain, Arbitrum, Polygon, Optimism, Avalanche**. The scanner also covers 19 more.
 
 ## How it works
 

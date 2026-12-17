@@ -53,7 +53,7 @@ function render( root, r, explorer ) {
 			el( 'div', 'csc-scan__gaugewrap', gauge, el( 'div', 'csc-scan__verdict-label', r.verdict ) )
 		),
 		el( 'div', 'csc-scan__meta', t( 'coverage', '%d%% of checks answered' ).replace( '%d', r.coverage ).replace( '%%', '%' ) ),
-		el( 'div', 'csc-scan__notice', r.summary )
+		el( 'div', 'csc-scan__notice', r.story )
 	);
 
 	const list = el( 'div', 'csc-scan__checks' );
@@ -74,7 +74,7 @@ function render( root, r, explorer ) {
 
 	const bot = r.stats.bot;
 	const bots = el( 'div', 'csc-scan__checks' );
-	const botRows = r.checks.filter( ( c ) => c.cat === 'bots' && c.status !== 'unknown' );
+	const botRows = r.checks.filter( ( c ) => ( c.cat === 'bots' || c.cat === 'trades' ) && c.status !== 'unknown' );
 	if ( bot.share !== null ) { bots.append( row( { status: 'info', title: t( 'botShare', 'Automated trades: about %d%%' ).replace( '%d', Math.round( bot.share * 100 ) ).replace( '%%', '%' ) } ) ); }
 	botRows.filter( ( c ) => c.status !== 'pass' && c.id !== 'share' ).forEach( ( c ) => bots.append( row( c ) ) );
 	if ( ! bots.childElementCount ) { bots.append( row( botRows.length ? { status: 'pass', title: t( 'noBots', 'No unusual bot activity found.' ) } : { status: 'unknown', title: t( 'botsUnknown', 'Trade data is unavailable right now.' ) } ) ); }
@@ -110,9 +110,9 @@ async function run( root, chain ) {
 	button.disabled = true;
 	message( root, t( 'scanning', 'Scanning…' ), 'loading' );
 	try {
-		const { scan, CHAINS } = await loadEngine();
+		const { scan, getChain } = await loadEngine();
 		const r = await scan( address, { chain } );
-		render( root, r, CHAINS[ r.chain ].explorer );
+		render( root, r, getChain( r.chain ).explorer );
 		message( root, '' );
 	} catch ( e ) {
 		root.querySelector( '.csc-scan__result' ).hidden = true;

@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       CryptoStack ChainLens
  * Plugin URI:        https://github.com/Finland93/cryptostack-chainlens
- * Description:       Crypto token safety scanner for your site. Simulates real sells, traces the wallet behind a launch and shows proven rug pulls. Nine chains, blocks and shortcodes, no API keys.
- * Version:           1.1.0
+ * Description:       Crypto token safety scanner for your site. Simulates real sells, traces the wallet behind a launch and shows proven rug pulls. 28 chains, blocks and shortcodes, no API keys.
+ * Version:           1.2.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Finland93
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'CSC_VERSION', '1.1.0' );
+define( 'CSC_VERSION', '1.2.0' );
 define( 'CSC_FILE', __FILE__ );
 define( 'CSC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CSC_URL', plugin_dir_url( __FILE__ ) );

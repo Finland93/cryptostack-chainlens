@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-17
+- ChainLens engine 5.2.0: every check of ChainLens 4 is restored, with bot activity and trade patterns as 30 of 100 points for all tokens.
+- 19 more chains, and a reduced scan for any other chain on DexScreener.
+- New checks for liquidity lockers, holder groups, deceptive burns and organic volume.
+- The report starts with a summary in plain words.
+
 ## [1.1.0] - 2026-12-17
 - ChainLens engine 5.1.0 with full bot analysis: wash trading, trades per wallet, timers, identical sizes and sandwich attacks.
 - New report sections for bot activity and ten scam patterns.

@@ -54,28 +54,44 @@ export async function gtTokenPools(net, chain, key, address) {
   if (!r) return null;
   return (r.data || []).map((p) => gtPool(p, key)).filter((p) => same(p.base.address, address));
 }
-export async function gtPoolStats(net, chain, key, pool) {
-  const r = await net.json('GeckoTerminal', `${GT}/networks/${chain.gecko}/pools/${pool}`);
+/** Trade data drives the bot checks, so it gets a second route: when GeckoTerminal refuses a direct call, a public proxy is tried, as in v4. */
+async function gtOrProxy(net, name, path, proxy = true) {
+  const r = await net.json(name, GT + path, { retries: 0 }); if (r || !proxy) return r;
+  return net.json(`${name} (proxy)`, `https://api.allorigins.win/raw?url=${encodeURIComponent(GT + path)}`, { retries: 0, timeout: 3500 });
+}
+export async function gtPoolStats(net, chain, key, pool, proxy) {
+  const r = await gtOrProxy(net, 'GeckoTerminal', `/networks/${chain.gecko}/pools/${pool}`, proxy);
   return r?.data ? gtPool(r.data, key) : null;
 }
 export async function gtNewPools(net, chain, key, page = 1) {
   const r = await net.json('GeckoTerminal', `${GT}/networks/${chain.gecko}/new_pools?page=${page}`);
   return r ? (r.data || []).map((p) => gtPool(p, key)) : null;
 }
-export async function gtTrades(net, chain, pool) {
-  const r = await net.json('GeckoTerminal trades', `${GT}/networks/${chain.gecko}/pools/${pool}/trades`);
-  if (!r) return null;
+export async function gtTrades(net, chain, pool, proxy) {
+  const r = await gtOrProxy(net, 'GeckoTerminal trades', `/networks/${chain.gecko}/pools/${pool}/trades`, proxy);
+  if (!Array.isArray(r?.data)) return null;
   return (r.data || []).map(({ attributes: a }) => ({ t: Date.parse(a.block_timestamp), kind: a.kind, usd: num(a.volume_in_usd) || 0, wallet: a.tx_from_address || null, tx: a.tx_hash, block: a.block_number }))
     .filter((x) => x.t).sort((a, b) => a.t - b.t);
+}
+
+/** Token page data: description, links, holder count and distribution. */
+export async function gtInfo(net, chain, address) {
+  const a = (await net.json('GeckoTerminal info', `${GT}/networks/${chain.gecko}/tokens/${address}/info`, { retries: 0 }))?.data?.attributes;
+  if (!a) return null;
+  const link = (type, v) => (v ? [{ type, url: /^https?:/.test(v) ? v : type === 'twitter' ? `https://x.com/${v}` : `https://t.me/${v}` }] : []);
+  return { image: /^https?:/.test(a.image_url || '') ? a.image_url : null, description: String(a.description || '').slice(0, 1200), websites: (a.websites || []).filter(Boolean).map((url) => ({ url })), socials: [...link('twitter', a.twitter_handle), ...link('telegram', a.telegram_handle), ...(a.discord_url ? [{ type: 'discord', url: a.discord_url }] : [])], holderCount: num(a.holders?.count), top10: num(a.holders?.distribution_percentage?.top_10), trust: num(a.gt_score), decimals: num(a.decimals) };
 }
 
 /** Chain + pools for an address: DexScreener first, GeckoTerminal as the fallback. */
 export async function findPairs(net, chains, address, hint) {
   const ds = await dexPairs(net, address);
-  const known = (ds || []).filter((p) => chains[p.chain] && same(p.base?.address, address));
+  const mine = (ds || []).filter((p) => same(p.base?.address, address)); const known = mine.filter((p) => chains[p.chain]);
+  if (known.length && hint && chains[hint] && !known.some((p) => p.chain === hint)) { const r = await gtTokenPools(net, chains[hint], hint, address); if (r?.length) return r; } // same address on several chains
   if (known.length) return known;
-  const evm = /^0x/.test(address);
-  const order = Object.keys(chains).filter((k) => (chains[k].family === 'evm') === evm).sort((a, b) => (b === hint) - (a === hint));
+  if (mine.length) return mine; // a chain outside the registry
+  const evm = /^0x[0-9a-f]{40}$/i.test(address); if (!evm && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return ds === null ? null : [];
+  // One call per chain: the main chains only, unless the caller named another.
+  const order = Object.keys(chains).filter((k) => (chains[k].family === 'evm') === evm && (!chains[k].extra || k === hint)).sort((a, b) => (b === hint) - (a === hint));
   for (const k of hint ? order.slice(0, 1) : order) { const r = await gtTokenPools(net, chains[k], k, address); if (r?.length) return r; }
   return ds === null ? null : [];
 }
@@ -106,7 +122,7 @@ export async function goplusRugpull(net, chain, address) {
   const t = (await net.json('GoPlus rug-pull', `${GP}/rugpull_detecting/${chain.goplus}?contract_addresses=${address}`, { retries: 0 }))?.result;
   if (!t) return null;
   const f = (v) => (String(v) === '-1' ? null : flag(v));
-  return { approvalAbuse: f(t.approval_abuse), withdrawMissing: f(t.withdraw_missing), privilegeWithdraw: f(t.privilege_withdraw) };
+  return { honeypot: f(t.is_honeypot), blacklisted: f(t.is_blacklisted), approvalAbuse: f(t.approval_abuse), withdrawMissing: f(t.withdraw_missing), privilegeWithdraw: f(t.privilege_withdraw) };
 }
 
 export async function goplusSolana(net, address) {
@@ -125,7 +141,7 @@ export async function goplusSolana(net, address) {
 
 const BAD_ADDRESS = { phishing_activities: 'phishing', honeypot_related_address: 'honeypot creation', blackmail_activities: 'blackmail', stealing_attack: 'theft', fake_kyc: 'fake KYC', malicious_mining_activities: 'malicious mining', darkweb_transactions: 'dark-web transactions', cybercrime: 'cybercrime', money_laundering: 'money laundering', financial_crime: 'financial crime', fake_token: 'fake tokens', sanctioned: 'sanctions', mixer: 'mixer use' };
 export async function goplusAddress(net, chain, address) {
-  const r = await net.json('GoPlus address', `${GP}/address_security/${address}?chain_id=${chain.goplus}`);
+  const r = await net.json('GoPlus address', `${GP}/address_security/${address}${chain.goplus ? `?chain_id=${chain.goplus}` : ''}`);
   return r?.result ? Object.entries(BAD_ADDRESS).filter(([k]) => flag(r.result[k])).map(([, v]) => v) : null;
 }
 
@@ -163,10 +179,22 @@ export async function jupiterPrice(net, address) {
   const r = await net.json('Jupiter', `https://lite-api.jup.ag/price/v3?ids=${address}`);
   return num(r?.[address]?.usdPrice);
 }
+/** Jupiter token data: holders, organic (non-bot) volume and the developer's earlier mints. Took over what Birdeye and Solscan gave v4. */
+export async function jupiterToken(net, address) {
+  const r = await net.json('Jupiter token', `https://lite-api.jup.ag/tokens/v2/search?query=${address}`); const t = Array.isArray(r) ? r.find((x) => x.id === address) : null;
+  if (!t) return null;
+  const d = t.stats24h || {}; const vol = (num(d.buyVolume) || 0) + (num(d.sellVolume) || 0); const trades = (num(d.numBuys) || 0) + (num(d.numSells) || 0);
+  return {
+    price: num(t.usdPrice), holderCount: num(t.holderCount), topPct: num(t.audit?.topHoldersPercentage), devPct: num(t.audit?.devBalancePercentage), devMints: num(t.audit?.devMints), dev: t.dev || null,
+    mintable: t.audit?.mintAuthorityDisabled === undefined ? null : !t.audit.mintAuthorityDisabled, freezable: t.audit?.freezeAuthorityDisabled === undefined ? null : !t.audit.freezeAuthorityDisabled,
+    organicScore: num(t.organicScore) ?? 0, organicLabel: t.organicScoreLabel || null, organicShare: vol > 0 ? ((num(d.buyOrganicVolume) || 0) + (num(d.sellOrganicVolume) || 0)) / vol : null, trades24: trades || null, traders24: num(d.numTraders), verified: t.isVerified === true,
+    image: t.icon || null, supply: num(t.totalSupply), circulating: num(t.circSupply), decimals: num(t.decimals), websites: t.website ? [{ url: t.website }] : [], socials: [...(t.twitter ? [{ type: 'twitter', url: t.twitter }] : []), ...(t.telegram ? [{ type: 'telegram', url: t.telegram }] : [])],
+  };
+}
 export async function coingecko(net, chain, address) {
   const r = await net.json('CoinGecko', `https://api.coingecko.com/api/v3/coins/${chain.coingecko}/contract/${address}`, { retries: 0, notFound: { listed: false } });
   if (r?.listed === false) return r;
-  return r?.id ? { listed: true, id: r.id, name: r.name, rank: num(r.market_cap_rank), genesis: r.genesis_date || null } : null;
+  return r?.id ? { listed: true, id: r.id, name: r.name, rank: num(r.market_cap_rank), genesis: r.genesis_date || null, sentiment: num(r.sentiment_votes_up_percentage), description: String(r.description?.en || '').slice(0, 1200), image: r.image?.small || null } : null;
 }
 
 /** Solana fallback when both RugCheck and GoPlus are unavailable: read the mint account itself. */
@@ -174,6 +202,46 @@ export async function solanaMint(net, rpc, address) {
   const v = (await rpc.get('getAccountInfo', [address, { encoding: 'jsonParsed' }]))?.value;
   const i = v?.data?.parsed?.info;
   return i ? { mintAuthority: i.mintAuthority || null, freezeAuthority: i.freezeAuthority || null, supply: num(i.supply), decimals: num(i.decimals), extensions: (i.extensions || []).map((e) => e.extension) } : null;
+}
+
+/* ------------------------------------------------ lockers and the older v4 sources */
+
+const when = (o, ...keys) => { for (const k of keys) { const n = num(o?.[k]); if (n > 0) return n < 1e12 ? n * 1000 : n; const d = Date.parse(o?.[k]); if (d) return d; } return null; };
+const lockRow = (kind) => (x) => ({ kind, name: String(x.lockerName || x.locker_name || x.tag || x.lockContractName || 'a locker'), owner: x.owner || x.lockOwner || null, endsAt: when(x, 'endTime', 'end_time', 'unlockTime', 'lockEndTime', 'unlock_time') });
+/** GoPlus locker. v4 asked with parameter names the service rejects, so it never answered; these are the accepted ones. */
+export async function goplusLocks(net, chain, token, pool) {
+  if (!chain.goplus || chain.family !== 'evm') return null;
+  const L = 'https://api.gopluslabs.io/open/api/v1/locks'; const page = 'pageNum=1&pageSize=10';
+  const ask = async (name, path, kind) => { const r = await net.json(name, `${L}/${path}&${page}`, { retries: 0 }); return r?.code === 1 && Array.isArray(r.result?.list) ? r.result.list.map(lockRow(kind)) : null; };
+  const v2 = pool?.length === 42;
+  const all = await Promise.all([ask('GoPlus locker', `token?chainId=${chain.goplus}&tokenAddress=${token}`, 'token'), v2 ? ask('GoPlus locker', `token?chainId=${chain.goplus}&tokenAddress=${pool}`, 'lp') : null, v2 ? ask('GoPlus V3 locker', `lpv3?chainId=${chain.goplus}&poolAddress=${pool}`, 'lp') : null]);
+  return all.every((x) => x === null) ? null : all.flat().filter(Boolean);
+}
+
+/**
+ * De.Fi, Solscan and Birdeye, called exactly as v4 called them. In December 2026 the first two answered 404 and Birdeye 401 without a key.
+ * They stay connected: if one opens up again its data is used at once. After a refusal a source is left alone for six hours.
+ */
+const asleep = new Map(); const REST = 6 * 3_600_000;
+async function legacy(net, name, url, headers) {
+  if ((asleep.get(name) || 0) > Date.now()) { net.note(name, false, 0, 'closed for keyless use'); return null; }
+  const r = await net.json(name, url, { headers, retries: 0, timeout: 5000 });
+  if (!r) asleep.set(name, Date.now() + REST);
+  return r;
+}
+export async function deFi(net, chain, address) {
+  const r = chain.id && await legacy(net, 'De.Fi', `https://public-api.de.fi/v1/shields/${chain.id}/${address}`); if (!r || typeof r !== 'object') return null;
+  const list = r.issues || r.detectedIssues || []; const score = num(r.score ?? r.overallScore); if (!Array.isArray(list) || (!list.length && score === null)) return null;
+  const pick = (f) => list.filter(f).map((x) => String(x.title || x.name || x.description || 'Unnamed issue'));
+  return { score, critical: pick((x) => ['critical', 'high'].includes(x.severity) || x.impact === 'critical'), warnings: pick((x) => ['medium', 'warning'].includes(x.severity)) };
+}
+export async function solscanHolders(net, address) {
+  const r = await legacy(net, 'Solscan', `https://public-api.solscan.io/token/holders?tokenAddress=${address}&limit=20&offset=0`);
+  return Array.isArray(r?.data) && r.data.length ? r.data.map((h) => ({ address: h.owner || h.address, amount: num(h.amount), decimals: num(h.decimals) || 0 })).filter((h) => h.address && h.amount !== null) : null;
+}
+export async function birdeye(net, address) {
+  const r = await legacy(net, 'Birdeye', `https://public-api.birdeye.so/defi/token_overview?address=${address}`, { 'X-Chain': 'solana' });
+  return r?.data ? { holderCount: num(r.data.holder ?? r.data.holderCount ?? r.data.uniqueWallet) } : null;
 }
 
 /* ------------------------------------------------------------- flag registry */

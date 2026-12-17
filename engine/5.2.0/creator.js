@@ -5,7 +5,7 @@
  * so the person behind the launch stays invisible. We resolve the wallet that SIGNED the launch transaction instead.
  */
 import { topic, topicAddr, word, createAddress, hex, decodeString, addrFromWord } from './evm.js';
-import { goplusAddress, dexTokens, walletKey, same } from './sources.js';
+import { goplusAddress, dexTokens, dexSearch, walletKey, same } from './sources.js';
 
 export const T = {
   transfer: topic('Transfer(address,address,uint256)'),
@@ -72,13 +72,15 @@ async function directDeployments(rpc, wallet, skip, max = 160) {
 }
 
 /** Everything we can prove about the wallet behind a launch. */
-export async function profileCreator({ net, rpc, chain, key, token, launcher, registry, rug }) {
+export async function profileCreator({ net, rpc, chain, key, token, launcher, registry, rug, jup, full = false }) {
   const wallet = launcher?.address || rug?.creator;
   if (!wallet) return null;
   const entry = registry?.wallets?.[walletKey(key, wallet)] || null;
   const [reports, direct] = await Promise.all([goplusAddress(net, chain, wallet), chain.family === 'evm' ? directDeployments(rpc, wallet, token) : null]);
   let others = chain.family === 'evm' ? (direct?.tokens || []) : (rug?.creatorTokens || []).filter((t) => t.address !== token);
   for (const t of entry?.tokens || []) if (!same(t.address, token) && !others.some((o) => same(o.address, t.address))) others.push(t);
+  // v4's own lookup: pairs DexScreener connects to the wallet address.
+  for (const p of (full && await dexSearch(net, wallet)) || []) if (p.chain === key && p.base?.address && !same(p.base.address, token) && !same(p.base.address, wallet) && !others.some((o) => same(o.address, p.base.address)) && others.length < 60) others.push({ address: p.base.address, symbol: p.base.symbol });
   const total = others.length;
   others = others.slice(-60);
   let priced = others.length === 0;
@@ -92,7 +94,7 @@ export async function profileCreator({ net, rpc, chain, key, token, launcher, re
     }
   }
   return {
-    wallet, launcher, reports, flags: entry?.flags || [], launches: Math.max(total + 1, entry?.launches || 0), others, priced,
+    wallet, launcher, reports, flags: entry?.flags || [], launches: Math.max(total + 1, entry?.launches || 0, (same(jup?.dev, wallet) && jup.devMints) || 0), others, priced,
     historyKnown: chain.family === 'evm' ? !!direct?.complete && launcher?.direct === true || !!entry : !!rug?.creatorTokensKnown || !!entry,
     dead: others.filter((t) => t.traded && t.liquidity < 500).length,
   };
